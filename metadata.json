@@ -1,0 +1,8 @@
+{
+  "name": "Remix: Remix: Web-to-App Mirror",
+  "description": "Convert your website into an app while maintaining all original PHP logic, backend functions, and URL structures.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
