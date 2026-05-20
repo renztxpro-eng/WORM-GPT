@@ -147,86 +147,100 @@ export default function ProfileModal({ close }: any) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60">
-      <div className="bg-[#161b22] border border-[#30363d] rounded-2xl w-full max-w-sm p-6 flex flex-col relative max-h-[90vh] overflow-y-auto pt-10">
-         <button onClick={close} className="absolute top-4 right-4 text-[#8b949e]">✕</button>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={close}>
+      <div 
+        className="bg-[#0d1117] border border-[#30363d] rounded-2xl w-full max-w-sm flex flex-col relative max-h-[90vh] overflow-hidden shadow-2xl"
+        onClick={e => e.stopPropagation()}
+      >
+         <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-[#388bfd] via-[#8957e5] to-[#388bfd]" />
          
-         {mode === 'profile' && (
-           <>
-             <h2 className="text-xl font-bold mb-6 text-center">Profile Settings</h2>
-             
-             <div className="flex flex-col items-center mb-6">
-               <div className="relative group cursor-pointer" onClick={() => fileInputRef.current?.click()}>
-                 <img 
-                  src={store.user?.avatarUrl || "https://my-angge.x10.mx/uploads/blue.jpg"} 
-                  alt="Profile" 
-                  className="w-20 h-20 rounded-full border-2 border-[#30363d] object-cover p-1" 
+         <button onClick={close} className="absolute top-4 right-4 text-[#8b949e] hover:text-white transition-colors z-10">✕</button>
+         
+         <div className="overflow-y-auto p-6 flex flex-col pt-10">
+           {mode === 'profile' && (
+             <>
+               <h2 className="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-[#e6edf3] to-[#8b949e] mb-6 text-center">Identity Details</h2>
+               
+               <div className="flex flex-col items-center mb-8 relative">
+                 <div className="relative group cursor-pointer p-1 rounded-full bg-gradient-to-tr from-[#388bfd] to-[#8957e5]" onClick={() => fileInputRef.current?.click()}>
+                   <div className="w-20 h-20 rounded-full border-2 border-[#0d1117] overflow-hidden bg-[#161b22]">
+                     <img 
+                      src={store.user?.avatarUrl || "https://my-angge.x10.mx/uploads/blue.jpg"} 
+                      alt="Profile" 
+                      className="w-full h-full object-cover" 
+                     />
+                   </div>
+                   <div className="absolute inset-0 bg-black/50 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                     <span className="text-[10px] text-white font-bold uppercase tracking-widest text-center px-1">Change<br/>Photo</span>
+                   </div>
+                 </div>
+                 <input
+                   type="file"
+                   ref={fileInputRef}
+                   className="hidden"
+                   accept="image/*"
+                   onChange={handleAvatarChange}
                  />
-                 <div className="absolute inset-0 bg-black/50 rounded-full w-20 h-20 items-center justify-center hidden group-hover:flex">
-                   <span className="text-xs text-white p-2 text-center">Change Photo</span>
+                 <div className="mt-2 px-2 py-0.5 rounded-full bg-[#388bfd]/10 border border-[#388bfd]/20 text-[10px] font-bold text-[#388bfd]">
+                    {store.user?.username.toUpperCase()}
                  </div>
                </div>
-               <input
-                 type="file"
-                 ref={fileInputRef}
-                 className="hidden"
-                 accept="image/*"
-                 onChange={handleAvatarChange}
-               />
-             </div>
 
-             <div className="w-full space-y-4">
-                <div>
-                   <label className="text-xs text-[#8b949e] px-1 block mb-1">Full Name</label>
-                   <input className="w-full bg-[#21262d] border border-[#30363d] rounded-lg p-3 text-sm focus:outline-none" value={profileForm.fullname} onChange={e => setProfileForm({...profileForm, fullname: e.target.value})} />
-                </div>
-                <div>
-                   <label className="text-xs text-[#8b949e] px-1 block mb-1">Username</label>
-                   <input className="w-full bg-[#21262d] border border-[#30363d] rounded-lg p-3 text-sm focus:outline-none" value={profileForm.username} onChange={e => setProfileForm({...profileForm, username: e.target.value})} />
-                </div>
-                <div>
-                   <label className="text-xs text-[#8b949e] px-1 block mb-1">Email</label>
-                   <input className="w-full bg-[#21262d] border border-[#30363d] rounded-lg p-3 text-sm focus:outline-none" value={profileForm.email} onChange={e => setProfileForm({...profileForm, email: e.target.value})} type="email" />
-                </div>
-             </div>
+               <div className="w-full space-y-4">
+                  <div className="bg-[#161b22]/50 p-1 rounded-xl border border-[#30363d]/50">
+                     <label className="text-[10px] font-bold text-[#8b949e] px-3 pt-2 block uppercase tracking-wider">Full Name</label>
+                     <input className="w-full bg-transparent p-3 pt-1 text-sm focus:outline-none text-[#e6edf3]" value={profileForm.fullname} onChange={e => setProfileForm({...profileForm, fullname: e.target.value})} />
+                  </div>
+                  <div className="bg-[#161b22]/50 p-1 rounded-xl border border-[#30363d]/50">
+                     <label className="text-[10px] font-bold text-[#8b949e] px-3 pt-2 block uppercase tracking-wider">Username</label>
+                     <input className="w-full bg-transparent p-3 pt-1 text-sm focus:outline-none text-[#e6edf3]" value={profileForm.username} onChange={e => setProfileForm({...profileForm, username: e.target.value})} />
+                  </div>
+                  <div className="bg-[#161b22]/50 p-1 rounded-xl border border-[#30363d]/50">
+                     <label className="text-[10px] font-bold text-[#8b949e] px-3 pt-2 block uppercase tracking-wider">Email Address</label>
+                     <input className="w-full bg-transparent p-3 pt-1 text-sm focus:outline-none text-[#e6edf3]" value={profileForm.email} onChange={e => setProfileForm({...profileForm, email: e.target.value})} type="email" />
+                  </div>
+               </div>
 
-             <div className="mt-6 flex flex-col items-center space-y-4">
-                 <button onClick={() => setMode('password')} className="text-sm font-medium text-[#388bfd] hover:underline">Change Password</button>
-                 <button onClick={handleUpdateProfile} className="bg-[#388bfd] text-white w-full rounded-lg py-3 font-bold text-sm">Save Changes</button>
-                 
-                 <div className="w-full border-t border-[#30363d] pt-4 flex justify-center">
-                     <button className="text-sm text-[#f85149]" onClick={() => setMode('delete')}>Delete Account</button>
-                 </div>
-             </div>
-           </>
-         )}
+               <div className="mt-8 flex flex-col items-center space-y-4">
+                   <button onClick={() => setMode('password')} className="text-xs font-bold text-[#388bfd] hover:text-[#388bfd]/80 transition-colors uppercase tracking-widest">Change Password</button>
+                   <button onClick={handleUpdateProfile} className="bg-[#388bfd] text-white w-full rounded-xl py-3.5 font-bold text-sm shadow-lg shadow-[#388bfd]/20 hover:bg-[#388bfd]/90 transition-all active:scale-[0.98]">COMMIT CHANGES</button>
+                   
+                   <div className="w-full border-t border-[#30363d]/50 pt-4 flex justify-center">
+                       <button className="text-[10px] font-bold text-[#f85149] uppercase tracking-widest hover:underline" onClick={() => setMode('delete')}>Delete Identity</button>
+                   </div>
+               </div>
+             </>
+           )}
 
-         {mode === 'password' && (
-           <>
-             <h2 className="text-xl font-bold mb-6 text-center">Change Password</h2>
-             <div className="w-full space-y-4 mb-6">
-                <PasswordInput placeholder="Current Password" value={passwordForm.current} onChange={(e: any) => setPasswordForm({...passwordForm, current: e.target.value})} />
-                <PasswordInput placeholder="New Password" value={passwordForm.newPass} onChange={(e: any) => setPasswordForm({...passwordForm, newPass: e.target.value})} />
-                <PasswordInput placeholder="Confirm New Password" value={passwordForm.confirm} onChange={(e: any) => setPasswordForm({...passwordForm, confirm: e.target.value})} />
-             </div>
-             
-             <button onClick={handleChangePassword} className="bg-[#388bfd] text-white w-full rounded-lg py-3 font-bold text-sm mb-3">Update</button>
-             <button onClick={() => setMode('profile')} className="text-[#8b949e] text-xs">Back to Profile</button>
-           </>
-         )}
+           {mode === 'password' && (
+             <>
+               <h2 className="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-[#e6edf3] to-[#8b949e] mb-6 text-center">Security Access</h2>
+               <div className="w-full space-y-4 mb-8">
+                  <PasswordInput placeholder="Current Secret" value={passwordForm.current} onChange={(e: any) => setPasswordForm({...passwordForm, current: e.target.value})} />
+                  <PasswordInput placeholder="New Secret" value={passwordForm.newPass} onChange={(e: any) => setPasswordForm({...passwordForm, newPass: e.target.value})} />
+                  <PasswordInput placeholder="Verify New Secret" value={passwordForm.confirm} onChange={(e: any) => setPasswordForm({...passwordForm, confirm: e.target.value})} />
+               </div>
+               
+               <button onClick={handleChangePassword} className="bg-[#388bfd] text-white w-full rounded-xl py-3.5 font-bold text-sm shadow-lg shadow-[#388bfd]/20 mb-4 transition-all active:scale-[0.98]">UPDATE SECURITY</button>
+               <button onClick={() => setMode('profile')} className="text-[#8b949e] text-[10px] font-bold uppercase tracking-widest hover:text-white transition-colors">Abourt & Return</button>
+             </>
+           )}
 
-         {mode === 'delete' && (
-           <>
-             <h2 className="text-xl font-bold mb-4 text-center text-[#f85149]">Delete Account</h2>
-             <p className="text-sm text-[#8b949e] mb-6 text-center leading-relaxed">Are you sure you want to permanently delete your account? All your data will be removed.</p>
-             <div className="w-full space-y-4 mb-6">
-                <PasswordInput placeholder="Enter your password" value={deleteForm.password} onChange={(e: any) => setDeleteForm({...deleteForm, password: e.target.value})} />
-             </div>
-             
-             <button onClick={handleDeleteAccount} className="bg-[#f85149] text-white w-full rounded-lg py-3 font-bold text-sm mb-3">Confirm Delete</button>
-             <button onClick={() => setMode('profile')} className="text-[#8b949e] text-xs">Cancel</button>
-           </>
-         )}
+           {mode === 'delete' && (
+             <>
+               <h2 className="text-2xl font-bold text-[#f85149] mb-4 text-center tracking-tight">TERMINATE ACCOUNT</h2>
+               <p className="text-sm text-[#8b949e] mb-8 text-center leading-relaxed px-2">
+                  Warning: Self-destruct sequence will permanently erase all metadata associated with this identity.
+               </p>
+               <div className="w-full space-y-4 mb-8">
+                  <PasswordInput placeholder="Confirm Identity with Password" value={deleteForm.password} onChange={(e: any) => setDeleteForm({...deleteForm, password: e.target.value})} />
+               </div>
+               
+               <button onClick={handleDeleteAccount} className="bg-[#f85149] text-white w-full rounded-xl py-3.5 font-bold text-sm shadow-lg shadow-[#f85149]/20 mb-4 transition-all active:scale-[0.98]">CONFIRM TERMINATION</button>
+               <button onClick={() => setMode('profile')} className="text-[#8b949e] text-[10px] font-bold uppercase tracking-widest hover:text-white transition-colors">Abort & Return</button>
+             </>
+           )}
+        </div>
       </div>
     </div>
   );

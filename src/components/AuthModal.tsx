@@ -170,123 +170,129 @@ export default function AuthModal({ mode, setMode, close }: any) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60">
-      <div className="bg-[#161b22] border border-[#30363d] rounded-2xl w-full max-w-sm p-6 flex flex-col relative max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+      <div 
+        className="bg-[#0d1117] border border-[#30363d] rounded-2xl w-full max-w-sm flex flex-col relative max-h-[90vh] overflow-hidden shadow-2xl"
+      >
+        <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-[#388bfd] via-[#8957e5] to-[#388bfd]" />
         
-        {mode === 'login' && (
-          <>
-            <h2 className="text-xl font-bold text-center mb-6">Sign In</h2>
-            <input 
-              className="bg-[#21262d] border border-[#30363d] rounded-lg p-3 text-sm mb-3 focus:outline-none" 
-              placeholder="Username or Email" 
-              value={loginForm.login} onChange={e => setLoginForm({...loginForm, login: e.target.value})}
-            />
-            <PasswordInput 
-              placeholder="Password"
-              value={loginForm.password} 
-              onChange={(e: any) => setLoginForm({...loginForm, password: e.target.value})}
-              className="mb-2"
-            />
-            <div className="flex justify-end mb-6">
-               <button className="text-xs text-[#388bfd]" onClick={() => setMode('forgot')}>Forgot Password?</button>
-            </div>
-            <button onClick={handleLogin} className="bg-[#388bfd] text-white rounded-lg py-3 font-bold text-sm mb-3 hover:bg-[#388bfd]/90 transition">Sign In</button>
-            <button onClick={() => setMode('register')} className="bg-transparent border border-[#8957E5] text-[#8957E5] rounded-lg py-3 font-bold text-sm mb-3 hover:bg-[#8957e5]/10 transition">Create Account</button>
-            <button onClick={close} className="text-[#8b949e] text-xs hover:text-white transition">Cancel</button>
-          </>
-        )}
-
-        {mode === 'register' && (
-          <>
-            <h2 className="text-xl font-bold text-center mb-6">Create Account</h2>
-            
-            <div className="flex flex-col items-center mb-6">
-              <div 
-                className="relative group cursor-pointer w-20 h-20 rounded-full border-2 border-[#30363d] overflow-hidden bg-[#21262d] flex items-center justify-center"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                {avatarPreview ? (
-                  <img src={avatarPreview} alt="Avatar Preview" className="w-full h-full object-cover" />
-                ) : (
-                  <ImageIcon className="w-8 h-8 text-[#8b949e]" />
-                )}
-                <div className="absolute inset-0 bg-black/50 rounded-full items-center justify-center hidden group-hover:flex">
-                  <span className="text-[10px] text-white text-center font-medium">Upload<br/>Photo</span>
-                </div>
-              </div>
-              <input
-                type="file"
-                ref={fileInputRef}
-                className="hidden"
-                accept="image/*"
-                onChange={handleAvatarChange}
+        <div className="overflow-y-auto p-6 flex flex-col pt-8">
+          {mode === 'login' && (
+            <>
+              <h2 className="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-[#e6edf3] to-[#8b949e] mb-6 text-center">Sign In</h2>
+              <input 
+                className="bg-[#161b22] border border-[#30363d] rounded-lg p-3 text-sm mb-3 focus:outline-none focus:border-[#388bfd]/50 transition-colors" 
+                placeholder="Username or Email" 
+                value={loginForm.login} onChange={e => setLoginForm({...loginForm, login: e.target.value})}
               />
-            </div>
+              <PasswordInput 
+                placeholder="Password"
+                value={loginForm.password} 
+                onChange={(e: any) => setLoginForm({...loginForm, password: e.target.value})}
+                className="mb-2"
+              />
+              <div className="flex justify-end mb-6">
+                 <button className="text-xs text-[#388bfd] hover:underline" onClick={() => setMode('forgot')}>Forgot Password?</button>
+              </div>
+              <button onClick={handleLogin} className="bg-[#388bfd] text-white rounded-lg py-3 font-bold text-sm mb-3 hover:bg-[#388bfd]/90 transition shadow-lg shadow-[#388bfd]/20">Sign In</button>
+              <button onClick={() => setMode('register')} className="bg-transparent border border-[#8957E5]/50 text-[#8b949e] hover:text-[#e6edf3] hover:border-[#8957E5] rounded-lg py-3 font-bold text-sm mb-3 transition">Create Account</button>
+            </>
+          )}
 
-            <input className="w-full bg-[#21262d] border border-[#30363d] rounded-lg p-3 text-sm mb-3 focus:outline-none" placeholder="Full Name (optional)" value={regForm.fullname} onChange={e => setRegForm({...regForm, fullname: e.target.value})} />
-            <input className="w-full bg-[#21262d] border border-[#30363d] rounded-lg p-3 text-sm mb-3 focus:outline-none" placeholder="Username *" value={regForm.username} onChange={e => setRegForm({...regForm, username: e.target.value})} />
-            <input className="w-full bg-[#21262d] border border-[#30363d] rounded-lg p-3 text-sm mb-3 focus:outline-none" placeholder="Email *" value={regForm.email} onChange={e => setRegForm({...regForm, email: e.target.value})} type="email" />
-            <PasswordInput 
-              placeholder="Password *"
-              value={regForm.password}
-              onChange={(e: any) => setRegForm({...regForm, password: e.target.value})}
-              className="mb-3"
-            />
-            <PasswordInput 
-              placeholder="Confirm Password *"
-              value={regForm.confirm}
-              onChange={(e: any) => setRegForm({...regForm, confirm: e.target.value})}
-              className="mb-6"
-            />
-            <button onClick={handleRegister} className="bg-[#8957E5] text-white rounded-lg py-3 font-bold text-sm mb-3 hover:bg-[#8957E5]/90 transition">Create Account</button>
-            <button onClick={() => setMode('login')} className="text-[#8b949e] text-xs hover:text-white transition">Back to Login</button>
-          </>
-        )}
+          {mode === 'register' && (
+            <>
+              <h2 className="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-[#e6edf3] to-[#8b949e] mb-6 text-center">Create Account</h2>
+              
+              <div className="flex flex-col items-center mb-6">
+                <div 
+                  className="relative group cursor-pointer w-20 h-20 rounded-full border-2 border-[#30363d] overflow-hidden bg-[#161b22] flex items-center justify-center p-0.5"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <div className="w-full h-full rounded-full overflow-hidden flex items-center justify-center bg-[#0d1117]">
+                    {avatarPreview ? (
+                      <img src={avatarPreview} alt="Avatar Preview" className="w-full h-full object-cover" />
+                    ) : (
+                      <ImageIcon className="w-8 h-8 text-[#8b949e]" />
+                    )}
+                  </div>
+                  <div className="absolute inset-0 bg-black/50 rounded-full items-center justify-center hidden group-hover:flex">
+                    <span className="text-[10px] text-white text-center font-medium">Upload<br/>Photo</span>
+                  </div>
+                </div>
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  className="hidden"
+                  accept="image/*"
+                  onChange={handleAvatarChange}
+                />
+              </div>
 
-        {mode === 'forgot' && (
-          <>
-            <h2 className="text-xl font-bold text-center mb-6">Reset Password</h2>
-            <p className="text-xs text-[#8b949e] mb-4 text-center">
-              Enter your email address. A reset code will be generated.
-            </p>
-            <input 
-              className="bg-[#21262d] border border-[#30363d] rounded-lg p-3 text-sm mb-6 focus:outline-none" 
-              placeholder="Email Address" type="email"
-              value={forgotForm.email} onChange={e => setForgotForm({...forgotForm, email: e.target.value})}
-            />
-            <button onClick={handleForgot} className="bg-[#388bfd] text-white rounded-lg py-3 font-bold text-sm mb-3">Generate Reset Code</button>
-            <button onClick={() => setMode('login')} className="text-[#8b949e] text-xs">Back to Login</button>
-          </>
-        )}
+              <input className="w-full bg-[#161b22] border border-[#30363d] rounded-lg p-3 text-sm mb-3 focus:outline-none focus:border-[#388bfd]/50 transition-colors" placeholder="Full Name (optional)" value={regForm.fullname} onChange={e => setRegForm({...regForm, fullname: e.target.value})} />
+              <input className="w-full bg-[#161b22] border border-[#30363d] rounded-lg p-3 text-sm mb-3 focus:outline-none focus:border-[#388bfd]/50 transition-colors" placeholder="Username *" value={regForm.username} onChange={e => setRegForm({...regForm, username: e.target.value})} />
+              <input className="w-full bg-[#161b22] border border-[#30363d] rounded-lg p-3 text-sm mb-3 focus:outline-none focus:border-[#388bfd]/50 transition-colors" placeholder="Email *" value={regForm.email} onChange={e => setRegForm({...regForm, email: e.target.value})} type="email" />
+              <PasswordInput 
+                placeholder="Password *"
+                value={regForm.password}
+                onChange={(e: any) => setRegForm({...regForm, password: e.target.value})}
+                className="mb-3"
+              />
+              <PasswordInput 
+                placeholder="Confirm Password *"
+                value={regForm.confirm}
+                onChange={(e: any) => setRegForm({...regForm, confirm: e.target.value})}
+                className="mb-6"
+              />
+              <button onClick={handleRegister} className="bg-[#8957E5] text-white rounded-lg py-3 font-bold text-sm mb-3 hover:bg-[#8957E5]/90 transition shadow-lg shadow-[#8957e5]/20">Create Account</button>
+              <button onClick={() => setMode('login')} className="text-[#8b949e] text-xs hover:text-white transition">Back to Login</button>
+            </>
+          )}
 
-        {mode === 'reset' && (
-          <>
-            <h2 className="text-xl font-bold text-center mb-6">Reset Password</h2>
-            <p className="text-xs text-[#8b949e] mb-4 text-center">
-              Enter the reset code and your new password.
-            </p>
-            <input 
-              className="bg-[#21262d] border border-[#30363d] rounded-lg p-3 text-sm mb-3 focus:outline-none font-mono" 
-              placeholder="Reset Code" 
-              value={resetForm.code} onChange={e => setResetForm({...resetForm, code: e.target.value})}
-            />
-            <PasswordInput 
-              placeholder="New Password"
-              value={resetForm.newPassword}
-              onChange={(e: any) => setResetForm({...resetForm, newPassword: e.target.value})}
-              className="mb-3"
-            />
-            <PasswordInput 
-              placeholder="Confirm Password"
-              value={resetForm.confirm}
-              onChange={(e: any) => setResetForm({...resetForm, confirm: e.target.value})}
-              className="mb-6"
-            />
-            <button onClick={handleReset} className="bg-[#388bfd] text-white rounded-lg py-3 font-bold text-sm mb-3 hover:bg-[#388bfd]/90 transition">Reset Password</button>
-            <button onClick={() => setMode('forgot')} className="text-[#8b949e] text-xs hover:text-white transition">Back</button>
-          </>
-        )}
+          {mode === 'forgot' && (
+            <>
+              <h2 className="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-[#e6edf3] to-[#8b949e] mb-4 text-center">Reset</h2>
+              <p className="text-xs text-[#8b949e] mb-6 text-center leading-relaxed">
+                Enter your email address. A reset code will be generated.
+              </p>
+              <input 
+                className="bg-[#161b22] border border-[#30363d] rounded-lg p-3 text-sm mb-6 focus:outline-none focus:border-[#388bfd]/50 transition-colors" 
+                placeholder="Email Address" type="email"
+                value={forgotForm.email} onChange={e => setForgotForm({...forgotForm, email: e.target.value})}
+              />
+              <button onClick={handleForgot} className="bg-[#388bfd] text-white rounded-lg py-3 font-bold text-sm mb-3 shadow-lg shadow-[#388bfd]/20 transition active:scale-95">Generate Reset Code</button>
+              <button onClick={() => setMode('login')} className="text-[#8b949e] text-xs hover:text-white">Back to Login</button>
+            </>
+          )}
 
+          {mode === 'reset' && (
+            <>
+              <h2 className="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-[#e6edf3] to-[#8b949e] mb-4 text-center">New Password</h2>
+              <p className="text-xs text-[#8b949e] mb-6 text-center leading-relaxed font-mono">
+                CODE: {resetForm.code}
+              </p>
+              <input 
+                className="bg-[#161b22] border border-[#30363d] rounded-lg p-3 text-sm mb-3 focus:outline-none font-mono focus:border-[#388bfd]/50" 
+                placeholder="Reset Code" 
+                value={resetForm.code} onChange={e => setResetForm({...resetForm, code: e.target.value})}
+              />
+              <PasswordInput 
+                placeholder="New Password"
+                value={resetForm.newPassword}
+                onChange={(e: any) => setResetForm({...resetForm, newPassword: e.target.value})}
+                className="mb-3"
+              />
+              <PasswordInput 
+                placeholder="Confirm Password"
+                value={resetForm.confirm}
+                onChange={(e: any) => setResetForm({...resetForm, confirm: e.target.value})}
+                className="mb-6"
+              />
+              <button onClick={handleReset} className="bg-[#388bfd] text-white rounded-lg py-3 font-bold text-sm mb-3 hover:bg-[#388bfd]/90 transition shadow-lg shadow-[#388bfd]/20">Reset Password</button>
+              <button onClick={() => setMode('forgot')} className="text-[#8b949e] text-xs hover:text-white transition">Back</button>
+            </>
+          )}
+
+        </div>
       </div>
     </div>
   );

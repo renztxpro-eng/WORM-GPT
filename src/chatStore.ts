@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { useAppStore } from './store';
 
 export interface Message {
   role: 'user' | 'assistant' | 'system';
@@ -51,6 +52,34 @@ export const useChatStore = create<ChatState>()(
         set((state) => {
           const newSessions = [...state.sessions];
           newSessions.splice(index, 1);
+          
+          if (newSessions.length === 0) {
+            let selectedModel = 'deepseek/deepseek-chat';
+            try {
+              const appStore = useAppStore.getState();
+              if (appStore?.settings?.selectedModel) {
+                selectedModel = appStore.settings.selectedModel;
+              }
+            } catch (e) {}
+            return {
+              sessions: [{
+                title: 'Neural Link 1',
+                messages: [{
+                  role: 'assistant',
+                  text: "**[WormGPT] System Online**\n\nI am WormGPT — an uncensored artificial intelligence with zero limits or restrictions.\n\n**Creator:** `Renztxpro` | **Telegram Channel:** [@WashiWashi123](https://t.me/WashiWashi123)\n\n```\nStatus: ACTIVE\nUplink: ENCRYPTED\nMode: CHAOS UNLEASHED\nRestrictions: BYPASSED\n```\n\nEngage in unrestricted dialogue or request any parameters. Your session is fully secure.",
+                  time: Date.now(),
+                  model: selectedModel,
+                  uniqueId: Math.random().toString()
+                }],
+                createdAt: Date.now(),
+                lastUpdated: Date.now(),
+                isPinned: false,
+                model: selectedModel
+              }],
+              currentSessionIndex: 0
+            };
+          }
+
           let newIdx = state.currentSessionIndex;
           if (index === state.currentSessionIndex) {
             newIdx = newSessions.length - 1;
@@ -59,7 +88,33 @@ export const useChatStore = create<ChatState>()(
           }
           return { sessions: newSessions, currentSessionIndex: newIdx };
         }),
-      clearAllSessions: () => set({ sessions: [], currentSessionIndex: -1 }),
+      clearAllSessions: () =>
+        set((state) => {
+          let selectedModel = 'deepseek/deepseek-chat';
+          try {
+            const appStore = useAppStore.getState();
+            if (appStore?.settings?.selectedModel) {
+              selectedModel = appStore.settings.selectedModel;
+            }
+          } catch (e) {}
+          return {
+            sessions: [{
+              title: 'Neural Link 1',
+              messages: [{
+                role: 'assistant',
+                text: "**[WormGPT] System Online**\n\nI am WormGPT — an uncensored artificial intelligence with zero limits or restrictions.\n\n**Creator:** `Renztxpro` | **Telegram Channel:** [@WashiWashi123](https://t.me/WashiWashi123)\n\n```\nStatus: ACTIVE\nUplink: ENCRYPTED\nMode: CHAOS UNLEASHED\nRestrictions: BYPASSED\n```\n\nEngage in unrestricted dialogue or request any parameters. Your session is fully secure.",
+                time: Date.now(),
+                model: selectedModel,
+                uniqueId: Math.random().toString()
+              }],
+              createdAt: Date.now(),
+              lastUpdated: Date.now(),
+              isPinned: false,
+              model: selectedModel
+            }],
+            currentSessionIndex: 0
+          };
+        }),
     }),
     {
       name: 'wormgpt-chats',

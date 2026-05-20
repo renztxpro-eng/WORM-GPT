@@ -34,6 +34,12 @@ export const api = {
   loadSessions: (userId: number, token: string) => 
     fetchPhpApi({ action: 'load_sessions', user_id: userId, token }),
 
+  deleteSession: (userId: number, token: string, sessionCreatedAt: number) =>
+    fetchPhpApi({ action: 'delete_session', user_id: userId, token, session_created_at: sessionCreatedAt }),
+
+  deleteAllSessions: (userId: number, token: string) =>
+    fetchPhpApi({ action: 'delete_all_sessions', user_id: userId, token }),
+
   requestPasswordReset: (email: string) =>
     fetchPhpApi({ action: 'forgot_password', email }),
 

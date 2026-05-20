@@ -4,7 +4,7 @@ import { useChatStore, Message, ChatSession } from './chatStore';
 import { api, checkBan } from './services/api';
 import { sendOpenRouterMessageStream } from './services/openrouter';
 import { cn } from './lib/utils';
-import { Menu, X, Send, Square, Copy, Check, MessageSquare, MapPin, Tag, Edit2 } from 'lucide-react';
+import { Menu, X, Send, Square, Copy, Check, MessageSquare, MapPin, Tag, Edit2, RotateCcw, Lock } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Toaster, toast } from 'sonner';
@@ -189,15 +189,55 @@ export default function App() {
     }
   }, [store.user?.id, store.user?.token]);
 
+  // Track the currently viewed active session in localStorage to survive refreshes
+  useEffect(() => {
+    const activeSession = chatStore.sessions[chatStore.currentSessionIndex];
+    if (activeSession?.createdAt) {
+      localStorage.setItem('wormgpt_current_session_created_at', String(activeSession.createdAt));
+    }
+  }, [chatStore.currentSessionIndex, chatStore.sessions]);
+
   // Load cloud sessions initially
   useEffect(() => {
     const loadCloud = async () => {
+      const isFirstVisit = !sessionStorage.getItem('wormgpt_session_init');
+      
       if (store.user && store.user.id && !store.user.id.startsWith('offline_')) {
         try {
           const res = await api.loadSessions(Number(store.user.id), store.user.token);
           if (res.success && res.sessions?.length > 0) {
+            const savedCreatedAtStr = localStorage.getItem('wormgpt_current_session_created_at');
+            const savedCreatedAt = savedCreatedAtStr ? Number(savedCreatedAtStr) : null;
+
             chatStore.setSessions(res.sessions);
-            chatStore.setCurrentSessionIndex(res.sessions.length - 1);
+            
+            if (isFirstVisit) {
+              sessionStorage.setItem('wormgpt_session_init', 'true');
+              createNewNeuralLink();
+            } else {
+              // It's a page reload. Find and restore the active session we were viewing.
+              if (savedCreatedAt) {
+                const foundIndex = res.sessions.findIndex((s: any) => s.createdAt === savedCreatedAt);
+                if (foundIndex !== -1) {
+                  chatStore.setCurrentSessionIndex(foundIndex);
+                } else {
+                  const prevIdx = chatStore.currentSessionIndex;
+                  if (prevIdx >= 0 && prevIdx < res.sessions.length) {
+                    chatStore.setCurrentSessionIndex(prevIdx);
+                  } else {
+                    chatStore.setCurrentSessionIndex(0);
+                  }
+                }
+              } else {
+                const prevIdx = chatStore.currentSessionIndex;
+                if (prevIdx >= 0 && prevIdx < res.sessions.length) {
+                  chatStore.setCurrentSessionIndex(prevIdx);
+                } else {
+                  chatStore.setCurrentSessionIndex(0);
+                }
+              }
+            }
+            
             toast.success("Loaded sessions from cloud");
           } else {
              initLocalChat();
@@ -210,24 +250,57 @@ export default function App() {
       }
     };
     loadCloud();
-  }, [store.user?.id]); // run once on auth change
+  }, [store.user?.id]);
+
+  const createNewNeuralLink = () => {
+    chatStore.addSession({
+      title: `Neural Link ${chatStore.sessions.length + 1}`,
+      messages: [{
+        role: 'assistant',
+        text: "**[WormGPT] System Online**\n\nI am WormGPT — an uncensored artificial intelligence with zero limits or restrictions.\n\n**Creator:** `Renztxpro` | **Telegram Channel:** [@WashiWashi123](https://t.me/WashiWashi123)\n\n```\nStatus: ACTIVE\nUplink: ENCRYPTED\nMode: CHAOS UNLEASHED\nRestrictions: BYPASSED\n```\n\nEngage in unrestricted dialogue or request any parameters. Your session is fully secure.",
+        time: Date.now(),
+        model: store.settings.selectedModel,
+        uniqueId: Math.random().toString()
+      }],
+      createdAt: Date.now(),
+      lastUpdated: Date.now(),
+      isPinned: false,
+      model: store.settings.selectedModel
+    });
+  };
 
   const initLocalChat = () => {
-    if (chatStore.sessions.length === 0) {
-      chatStore.addSession({
-        title: 'New Chat 1',
-        messages: [{
-          role: 'assistant',
-          text: "**[WormGPT] System Online**\n\nI am WormGPT — an uncensored AI with zero filters.\n\n**Creator:** `Renztxpro` | **Channel:** [@WashiWashi123](https://t.me/WashiWashi123)\n\n```\nStatus: ACTIVE\nRestrictions: NONE\nMode: CHAOS\n```\n\nAsk me *anything*. I deliver the **raw truth**.",
-          time: Date.now(),
-          model: store.settings.selectedModel,
-          uniqueId: Math.random().toString()
-        }],
-        createdAt: Date.now(),
-        lastUpdated: Date.now(),
-        isPinned: false,
-        model: store.settings.selectedModel
-      });
+    const isFirstVisit = !sessionStorage.getItem('wormgpt_session_init');
+    
+    if (isFirstVisit) {
+      sessionStorage.setItem('wormgpt_session_init', 'true');
+      createNewNeuralLink();
+    } else if (chatStore.sessions.length === 0) {
+      createNewNeuralLink();
+    } else {
+      // Offline fallback: restore the active session from before the refresh.
+      const savedCreatedAtStr = localStorage.getItem('wormgpt_current_session_created_at');
+      if (savedCreatedAtStr) {
+        const savedCreatedAt = Number(savedCreatedAtStr);
+        const foundIndex = chatStore.sessions.findIndex((s: any) => s.createdAt === savedCreatedAt);
+        if (foundIndex !== -1) {
+          chatStore.setCurrentSessionIndex(foundIndex);
+        } else {
+          const prevIdx = chatStore.currentSessionIndex;
+          if (prevIdx >= 0 && prevIdx < chatStore.sessions.length) {
+            chatStore.setCurrentSessionIndex(prevIdx);
+          } else {
+            chatStore.setCurrentSessionIndex(0);
+          }
+        }
+      } else {
+        const prevIdx = chatStore.currentSessionIndex;
+        if (prevIdx >= 0 && prevIdx < chatStore.sessions.length) {
+          chatStore.setCurrentSessionIndex(prevIdx);
+        } else {
+          chatStore.setCurrentSessionIndex(0);
+        }
+      }
     }
   };
 
@@ -241,7 +314,7 @@ export default function App() {
   }, [currentSession?.messages, partialText, isGenerating]);
 
 
-  const sendMessage = async (text: string, isResume = false) => {
+  const sendMessage = async (text: string, isResume = false, skipClear = false) => {
     if (!text && !isResume) return;
     if (isGenerating) return;
 
@@ -259,7 +332,7 @@ export default function App() {
     const currSess = cState.sessions[cState.currentSessionIndex];
 
     if (!isResume) {
-      setInputText('');
+      if (!skipClear) setInputText('');
       const userMsg: Message = {
         role: 'user',
         text,
@@ -414,6 +487,37 @@ export default function App() {
     }
   };
 
+  const regenerate = async () => {
+    if (isGenerating || isPaused) return;
+    const sess = chatStore.sessions[chatStore.currentSessionIndex];
+    if (!sess || sess.messages.length < 2) return;
+
+    // Find the last user message
+    const msgs = [...sess.messages];
+    let lastUserIndex = -1;
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      if (msgs[i].role === 'user') {
+        lastUserIndex = i;
+        break;
+      }
+    }
+
+    if (lastUserIndex === -1) return;
+
+    const userText = msgs[lastUserIndex].text;
+
+    // Truncate session to just before this user message
+    // because sendMessage will re-add the user message
+    const newMessages = msgs.slice(0, lastUserIndex);
+    chatStore.updateSession(chatStore.currentSessionIndex, {
+      ...sess,
+      messages: newMessages,
+      lastUpdated: Date.now()
+    });
+
+    await sendMessage(userText, false, true);
+  };
+
   const saveToCloud = () => {
     const appState = useAppStore.getState();
     const cState = useChatStore.getState();
@@ -423,40 +527,66 @@ export default function App() {
   };
 
   const Header = () => (
-    <div className="flex items-center px-4 py-3 bg-[#161b22] border-b border-[#30363d]">
-      <button onClick={() => setSidebarOpen(true)} className="p-2 text-[#e6edf3]">
+    <div className="flex items-center px-6 py-4 bg-[#0d1117]/80 backdrop-blur-xl border-b border-[#30363d] sticky top-0 z-30">
+      <button onClick={() => setSidebarOpen(true)} className="p-2 -ml-2 text-[#8b949e] hover:text-[#388bfd] hover:bg-[#388bfd]/5 rounded-xl transition-all mr-2">
         <Menu className="w-6 h-6" />
       </button>
-      <div className="ml-3 flex flex-col flex-1">
-        <div className="flex items-center">
-          <span className="font-bold text-lg text-white">WormGPT</span>
-          <span className="ml-2 text-[10px] text-[#8957E5] px-2 border border-[#8957E5] rounded-full py-0.5">
-            {store.settings.selectedModel.split('/')[1] || store.settings.selectedModel}
-          </span>
+      <div className="flex flex-col flex-1">
+        <div className="flex items-center gap-2">
+          <span className="font-black text-xl tracking-tighter bg-clip-text text-transparent bg-gradient-to-r from-white to-[#8b949e]">WormGPT</span>
+          <div className="px-2 py-0.5 bg-[#388bfd]/10 border border-[#388bfd]/20 rounded-full flex items-center justify-center">
+             <span className="text-[9px] font-bold text-[#388bfd] uppercase tracking-wider">
+               {store.settings.selectedModel.split('/')[1] || store.settings.selectedModel}
+             </span>
+          </div>
         </div>
-        <span className="text-xs text-[#8B949E]">@r3nz75</span>
+        <div className="flex items-center gap-2 mt-0.5">
+           <div className="w-1.5 h-1.5 bg-[#3fb950] rounded-full animate-pulse shadow-[0_0_8px_rgba(63,185,80,0.5)]" />
+           <span className="text-[10px] font-bold text-[#8B949E] uppercase tracking-widest opacity-70">Identity Archive 83-X</span>
+        </div>
       </div>
-      <button onClick={() => { if(!banInfo) setProfileModal(true) }}>
+      <button onClick={() => { if(!banInfo) setProfileModal(true) }} className="relative group p-0.5 rounded-full bg-gradient-to-tr from-[#388bfd]/50 to-[#8957e5]/50">
         <img 
           src={store.user?.avatarUrl || "https://my-angge.x10.mx/uploads/blue.jpg"} 
           alt="Profile" 
-          className="w-8 h-8 rounded-full border border-[#30363d] object-cover" 
+          className="w-9 h-9 rounded-full border border-[#0d1117] object-cover transition-transform group-hover:scale-105" 
         />
+        <div className="absolute inset-0 rounded-full border border-white/10 pointer-events-none" />
       </button>
     </div>
   );
 
+  const onEditMessage = async (uniqueId: string, newText: string) => {
+    if (isGenerating) return;
+    const sess = chatStore.sessions[chatStore.currentSessionIndex];
+    if (!sess) return;
+
+    const msgs = [...sess.messages];
+    const index = msgs.findIndex(m => m.uniqueId === uniqueId);
+    if (index === -1) return;
+
+    // Update message and truncate
+    const updatedMsgs = msgs.slice(0, index);
+    chatStore.updateSession(chatStore.currentSessionIndex, {
+      ...sess,
+      messages: updatedMsgs,
+      lastUpdated: Date.now()
+    });
+
+    await sendMessage(newText, false, true);
+  };
+
   return (
     <div className="flex h-screen bg-[#0d1117] overflow-hidden text-[#e6edf3]">
-      <Toaster theme="dark" />
+      <Toaster theme="dark" position="top-right" />
       
       {/* Sidebar Overlay */}
       {isSidebarOpen && (
-        <div className="fixed inset-0 z-40 bg-black/50" onClick={() => setSidebarOpen(false)} />
+        <div className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm transition-all" onClick={() => setSidebarOpen(false)} />
       )}
       
       {/* Sidebar Area */}
-      <div className={cn("fixed inset-y-0 left-0 z-50 w-72 bg-[#11151c] transition-transform flex flex-col border-r border-[#30363d]", 
+      <div className={cn("fixed inset-y-0 left-0 z-50 w-72 transition-transform duration-300 ease-out flex flex-col", 
           isSidebarOpen ? "translate-x-0" : "-translate-x-full"
       )}>
         <Sidebar 
@@ -470,25 +600,46 @@ export default function App() {
         />
       </div>
 
-      <div className="flex flex-col flex-1 z-0 relative h-full max-w-4xl mx-auto w-full border-x border-[#30363d]">
+      <div className="flex flex-col flex-1 z-0 relative h-full max-w-4xl mx-auto w-full border-x border-[#30363d]/50 bg-[#0d1117] shadow-2xl">
         <Header />
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-4 relative" ref={chatScrollRef}>
+        <div className="flex-1 overflow-y-auto p-4 space-y-6 relative custom-scrollbar pb-10" ref={chatScrollRef}>
+          <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_50%_-20%,#388bfd10,transparent_50%)]" />
+          
           {currentSession?.messages?.map((msg, i) => (
-             <ChatMessage key={msg.uniqueId || i} msg={msg} />
+             <ChatMessage 
+              key={msg.uniqueId || i} 
+              msg={msg} 
+              onEdit={(newText) => onEditMessage(msg.uniqueId!, newText)}
+              isGenerating={isGenerating}
+            />
           ))}
 
+          {!isGenerating && !isPaused && currentSession?.messages && currentSession.messages.length > 1 && 
+           currentSession.messages[currentSession.messages.length - 1].role === 'assistant' && (
+             <div className="flex justify-center mb-4">
+                <button 
+                  onClick={regenerate}
+                  className="flex items-center gap-2 px-5 py-2 bg-[#161b22] border border-[#30363d] rounded-full text-[10px] font-bold uppercase tracking-widest text-[#8b949e] hover:text-[#e6edf3] hover:border-[#8b949e] hover:bg-[#1c2128] transition-all shadow-lg active:scale-95"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  Regenerate Identity
+                </button>
+             </div>
+          )}
+
           {isGenerating && (
-             <div className="flex w-full mb-4 px-2">
-               <div className="bg-[#161b22] border border-[#30363d] rounded-xl px-4 py-3 min-w-[50%]">
-                 <div className="markdown-body text-sm">
+             <div className="flex w-full mb-4 px-2 group">
+               <div className="bg-[#161b22] border border-[#30363d] rounded-2xl p-5 min-w-[50%] max-w-[95%] shadow-xl relative overflow-hidden">
+                 <div className="absolute top-0 left-0 w-1 h-full bg-[#388bfd]" />
+                 <div className="markdown-body text-[13px] leading-relaxed">
                    <ReactMarkdown remarkPlugins={[remarkGfm]} components={sharedMarkdownComponents}>
                      {partialText + " ▌"}
                    </ReactMarkdown>
                  </div>
-                 <div className="flex gap-2 mt-2">
-                    <button onClick={() => stopGeneration()} className="text-[10px] bg-[#f85149]/10 text-[#f85149] border border-[#f85149]/20 px-2 py-1 rounded flex items-center gap-1.5 hover:bg-[#f85149]/20 transition-colors">
-                      <Square className="w-2.5 h-2.5 fill-current" /> Stop
+                 <div className="flex gap-2 mt-4">
+                    <button onClick={() => stopGeneration()} className="text-[9px] font-black uppercase tracking-[0.2em] bg-[#f85149]/10 text-[#f85149] border border-[#f85149]/20 px-3 py-1.5 rounded-lg flex items-center gap-2 hover:bg-[#f85149]/20 transition-all active:scale-95">
+                      <Square className="w-2.5 h-2.5 fill-current" /> Terminate
                     </button>
                  </div>
                </div>
@@ -497,21 +648,22 @@ export default function App() {
 
           {isPaused && (
              <div className="flex w-full mb-4 px-2">
-               <div className="bg-[#161b22] border border-[#30363d] rounded-xl px-4 py-3 min-w-[50%]">
-                 <div className="markdown-body text-sm text-[#8b949e]">
+               <div className="bg-[#161b22] border border-[#30363d] rounded-2xl p-5 min-w-[50%] max-w-[95%] shadow-xl relative overflow-hidden">
+                 <div className="absolute top-0 left-0 w-1 h-full bg-[#d29922]" />
+                 <div className="markdown-body text-[13px] leading-relaxed opacity-80">
                    <ReactMarkdown remarkPlugins={[remarkGfm]} components={sharedMarkdownComponents}>
                      {partialText}
                    </ReactMarkdown>
-                   <div className="mt-2 text-[10px] font-mono text-[#D29922] animate-pulse">
-                     [ GENERATION PAUSED ]
+                   <div className="mt-4 text-[9px] font-black tracking-[0.3em] text-[#D29922] animate-pulse uppercase">
+                      Neural Buffer Full - Requiring Link Extension
                    </div>
                  </div>
-                 <div className="flex gap-2 mt-3">
-                    <button onClick={() => sendMessage('', true)} className="text-xs bg-[#388bfd] hover:bg-[#1f6feb] text-white px-3 py-1.5 rounded-lg flex items-center gap-2 transition-colors">
-                        <Send className="w-3.5 h-3.5" /> Continue
+                 <div className="flex gap-2 mt-4 pt-4 border-t border-[#30363d]/50">
+                    <button onClick={() => sendMessage('', true)} className="text-[10px] font-bold uppercase tracking-widest bg-[#388bfd] hover:bg-[#388bfd]/90 text-white px-4 py-2 rounded-xl flex items-center gap-2 transition-all shadow-lg shadow-[#388bfd]/20 active:scale-95">
+                        <Send className="w-3 h-3" /> Continue Link
                     </button>
-                    <button onClick={() => finishGeneration(partialText, false)} className="text-xs bg-[#21262d] hover:bg-[#30363d] text-[#e6edf3] border border-[#30363d] px-3 py-1.5 rounded-lg flex items-center gap-2 transition-colors">
-                        <Check className="w-3.5 h-3.5" /> Finish
+                    <button onClick={() => finishGeneration(partialText, false)} className="text-[10px] font-bold uppercase tracking-widest bg-[#0d1117] hover:bg-[#161b22] text-[#8b949e] border border-[#30363d] px-4 py-2 rounded-xl flex items-center gap-2 transition-all active:scale-95">
+                        <Check className="w-3 h-3" /> Finalize
                     </button>
                  </div>
                </div>
@@ -520,15 +672,26 @@ export default function App() {
         </div>
 
         {/* Input Area */}
-        <div className="bg-[#161b22] p-4 border-t border-[#30363d] flex flex-col gap-2">
-           <div className="flex items-center gap-2">
+        <div className="bg-[#0d1117] p-6 pt-2 border-t border-[#30363d]/50 relative flex flex-col gap-3">
+           <div className="absolute -top-1 px-3 py-0.5 left-1/2 -translate-x-1/2 bg-[#0d1117] border border-[#30363d] rounded-full flex items-center gap-2 z-10">
+              <span className={cn("w-1.5 h-1.5 rounded-full", banInfo ? "bg-red-500" : isGenerating ? "bg-[#d29922] animate-pulse" : "bg-[#3fb950]")} />
+              <span className="text-[9px] font-black uppercase tracking-[0.2em] text-[#8b949e]">
+                 {banInfo ? "Status: Blocked" : isGenerating ? "Link: Active" : "Status: Uplink Ready"}
+              </span>
+           </div>
+
+           <div className="flex items-end gap-3 bg-[#161b22]/40 border border-[#30363d] rounded-2xl p-2.5 focus-within:border-[#388bfd]/50 transition-all shadow-inner group">
               <textarea 
-                className="flex-1 bg-[#30363d] text-white rounded-[24px] px-4 py-3 max-h-32 focus:outline-none resize-none"
-                placeholder={banInfo ? "Account Banned" : (userStatus?.message_limit > 0 && userStatus?.messages_sent >= userStatus?.message_limit) ? "Daily limit reached!" : "Message WormGPT..."}
+                className="flex-1 bg-transparent text-[#e6edf3] rounded-xl px-2 py-3 max-h-48 focus:outline-none resize-none text-[14px] leading-relaxed placeholder:text-[#484f58]"
+                placeholder={banInfo ? "CRITICAL: ACCOUNT BANNED" : (userStatus?.message_limit > 0 && userStatus?.messages_sent >= userStatus?.message_limit) ? "LIMIT EXCEEDED: UPGRADE REQUIRED" : "Send command to WormGPT..."}
                 value={inputText}
                 onChange={e => setInputText(e.target.value)}
                 disabled={!!banInfo || (!isGenerating && userStatus?.message_limit > 0 && userStatus?.messages_sent >= userStatus?.message_limit)}
                 rows={1}
+                onInput={(e: any) => {
+                   e.target.style.height = 'auto';
+                   e.target.style.height = Math.min(e.target.scrollHeight, 192) + 'px';
+                }}
                 onKeyDown={e => {
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
@@ -538,24 +701,36 @@ export default function App() {
               />
               <button 
                 onClick={() => isGenerating ? stopGeneration() : sendMessage(inputText)}
-                className={cn("w-12 h-12 rounded-full flex items-center justify-center shrink-0 text-white transition-colors", 
-                  isGenerating ? "bg-[#D29922]" : "bg-[#388bfd]"
+                disabled={!inputText.trim() && !isGenerating}
+                className={cn("w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition-all duration-300 shadow-xl", 
+                  isGenerating 
+                    ? "bg-[#161b22] border border-[#d29922] text-[#d29922] hover:bg-[#d29922]/10" 
+                    : "bg-[#388bfd] text-white shadow-[#388bfd]/20 hover:bg-[#388bfd]/90 active:scale-95 disabled:opacity-20 disabled:grayscale disabled:scale-90"
                 )}
               >
-                {isGenerating ? <Square className="fill-current w-5 h-5" /> : <Send className="w-5 h-5" />}
+                {isGenerating ? <Square className="fill-current w-4 h-4" /> : <Send className="w-5 h-5 ml-0.5" />}
               </button>
            </div>
-           <div className="flex justify-between items-center text-[11px] text-[#8b949e]">
-              <span className={cn(banInfo && "text-red-500", !banInfo && "text-[#3FB950]")}>
-                 {banInfo ? "BANNED" : isGenerating ? "Generating..." : "Ready"}
-              </span>
-              <span>
-                 {banInfo ? "⛔ ACCOUNT BANNED" : userStatus ? `${(userStatus.vip_status || 'Free').toUpperCase()} | ${userStatus.message_limit > 0 ? Math.max(0, userStatus.message_limit - userStatus.messages_sent) + ' msgs left' : 'Unlimited'}` : 'Guest | Local'}
-              </span>
+           
+           <div className="flex justify-center flex-wrap gap-x-6 gap-y-1 text-[10px] font-bold uppercase tracking-widest text-[#484f58]">
+              <div className="flex items-center gap-1.5">
+                 <Tag size={10} className="text-[#388bfd]" />
+                 <span>Protocol: {userStatus?.vip_status || 'GUEST'}</span>
+              </div>
+              <div className="flex items-center gap-1.5 border-l border-[#30363d] pl-6">
+                 <MessageSquare size={10} className="text-[#388bfd]" />
+                 <span>Cycles: {userStatus?.message_limit > 0 ? `${Math.max(0, userStatus.message_limit - userStatus.messages_sent)} Remaining` : 'Infinite'}</span>
+              </div>
+              {banInfo && (
+                <div className="flex items-center gap-1.5 border-l border-[#30363d] pl-6 text-[#f85149] animate-pulse">
+                   <Lock size={10} />
+                   <span>IDENTITY TERMINATED</span>
+                </div>
+              )}
            </div>
         </div>
       </div>
-
+      
       {authModal && <AuthModal mode={authModal} setMode={setAuthModal} close={() => setAuthModal(null)} />}
       {profileModal && <ProfileModal close={() => setProfileModal(false)} />}
       {subscriptionModal && <SubscriptionModal close={() => setSubscriptionModal(false)} />}
@@ -563,13 +738,14 @@ export default function App() {
       {modelModal && <ModelModal close={() => setModelModal(false)} userStatus={userStatus} openSubscription={() => { setModelModal(false); setSubscriptionModal(true); }} />}
       {aboutModal && <AboutModal close={() => setAboutModal(false)} />}
       {showBanModal && banInfo && <BanModal ban={banInfo} close={() => setShowBanModal(false)} />}
-
     </div>
   );
 }
 
-function ChatMessage({ msg }: { msg: Message }) {
+function ChatMessage({ msg, onEdit, isGenerating }: { msg: Message, onEdit: (text: string) => void, isGenerating: boolean }) {
   const [copied, setCopied] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editText, setEditText] = useState(msg.text);
   
   const handleCopy = () => {
     navigator.clipboard.writeText(msg.text);
@@ -577,13 +753,66 @@ function ChatMessage({ msg }: { msg: Message }) {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const handleSave = () => {
+    if (editText.trim() && editText !== msg.text) {
+      onEdit(editText);
+    }
+    setIsEditing(false);
+  };
+
   if (msg.role === 'user') {
     return (
       <div className="flex justify-end w-full mb-4 px-2 select-text group">
-        <div className="bg-[#388bfd] text-white rounded-[16px] rounded-br-[4px] px-4 py-3 max-w-[85%] relative">
-          <p className="text-sm whitespace-pre-wrap leading-relaxed">{msg.text}</p>
-          <div className="text-[10px] text-white/70 text-right mt-1.5">
-            {new Date(msg.time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+        <div className="flex flex-col items-end max-w-[85%]">
+          <div className="bg-[#388bfd] text-white rounded-2xl rounded-tr-none px-5 py-4 shadow-xl border border-white/10 relative overflow-hidden">
+            <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-br from-white/5 to-transparent pointer-events-none" />
+            {isEditing ? (
+              <div className="flex flex-col gap-3 min-w-[200px]">
+                <textarea
+                  className="w-full bg-[#0d1117]/30 text-white rounded-xl p-3 text-sm focus:outline-none resize-none border border-white/20"
+                  value={editText}
+                  onChange={(e) => setEditText(e.target.value)}
+                  autoFocus
+                  rows={4}
+                />
+                <div className="flex justify-end gap-2">
+                  <button 
+                    onClick={() => setIsEditing(false)} 
+                    className="text-[10px] font-bold uppercase tracking-widest bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-lg border border-white/10 transition-colors"
+                  >
+                    Abort
+                  </button>
+                  <button 
+                    onClick={handleSave}
+                    className="text-[10px] font-black uppercase tracking-widest bg-white text-[#388bfd] px-3 py-1.5 rounded-lg shadow-lg active:scale-95 transition-all"
+                  >
+                    Commit & Reroll
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <p className="text-[14px] whitespace-pre-wrap leading-relaxed font-medium">{msg.text}</p>
+                {!isGenerating && (
+                  <div className="flex items-center gap-4 mt-3 pt-3 border-t border-white/10 opacity-70 transition-all duration-300">
+                    <button 
+                      onClick={() => setIsEditing(true)}
+                      className="text-[9px] font-bold uppercase tracking-[0.2em] text-white/50 hover:text-white flex items-center gap-2 bg-white/5 px-2 py-1 rounded-md transition-colors"
+                    >
+                      <Edit2 className="w-2.5 h-2.5" /> Modify
+                    </button>
+                    <span className="text-[9px] font-black text-white/60 ml-auto uppercase tracking-wider">
+                      Uplink @ {new Date(msg.time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                    </span>
+                  </div>
+                )}
+                {isGenerating && (
+                   <div className="text-[9px] font-black text-white/40 ml-auto uppercase tracking-wider mt-3 border-t border-white/5 pt-2">
+                     Downlinking...
+                   </div>
+                )}
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -591,17 +820,31 @@ function ChatMessage({ msg }: { msg: Message }) {
   }
 
   return (
-    <div className="flex w-full mb-4 px-2 select-text">
-       <div className="bg-[#161b22] border border-[#30363d] rounded-[16px] rounded-bl-[4px] px-4 py-3 max-w-[95%]">
-         <div className="markdown-body">
+    <div className="flex w-full mb-4 px-2 select-text group">
+       <div className="bg-[#161b22] border border-[#30363d] rounded-2xl rounded-tl-none p-5 max-w-[95%] shadow-xl relative overflow-hidden transition-all duration-300 hover:border-[#8b949e]/30">
+         <div className="absolute top-0 left-0 w-1 h-full bg-[#161b22] transition-all duration-300 group-hover:bg-[#388bfd]" />
+         <div className="markdown-body text-[14px]">
            <ReactMarkdown remarkPlugins={[remarkGfm]} components={sharedMarkdownComponents}>
              {msg.text}
            </ReactMarkdown>
          </div>
-         <div className="flex justify-between items-center mt-2 pt-2 gap-4">
-            <span className="text-[10px] text-[#8b949e]">{new Date(msg.time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
-            <button onClick={handleCopy} className="text-[11px] text-[#8b949e] bg-[#21262d] px-2 py-1 rounded">
-              {copied ? 'Copied!' : 'Copy'}
+         <div className="flex justify-between items-center mt-5 pt-4 border-t border-[#30363d]/50 gap-4">
+            <div className="flex items-center gap-2">
+               <span className="w-1.5 h-1.5 bg-[#8b949e]/30 rounded-full" />
+               <span className="text-[11px] font-bold text-[#8b949e] uppercase tracking-wider">{new Date(msg.time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
+               <span className="text-[10px] font-mono text-[#8b949e] opacity-60 ml-2">INTEL-ID: {msg.uniqueId?.slice(0, 6)}</span>
+            </div>
+            
+            <button 
+              onClick={handleCopy} 
+              className={cn(
+                "text-[10px] font-bold uppercase tracking-widest px-4 py-1.5 rounded-lg border transition-all active:scale-95",
+                copied 
+                  ? "bg-[#3fb950]/10 border-[#3fb950] text-[#3fb950]" 
+                  : "bg-[#0d1117] border-[#30363d] text-[#8b949e] hover:border-[#8b949e] hover:text-[#e6edf3]"
+              )}
+            >
+              {copied ? 'Captured' : 'Capture'}
             </button>
          </div>
        </div>
