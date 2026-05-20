@@ -2,9 +2,9 @@ import { useEffect, useState, useRef } from 'react';
 import { useAppStore } from './store';
 import { useChatStore, Message, ChatSession } from './chatStore';
 import { api, checkBan } from './services/api';
-import { sendOpenRouterMessageStream } from './services/openrouter';
+import { sendOpenRouterMessageStream, generateSessionTitle } from './services/openrouter';
 import { cn } from './lib/utils';
-import { Menu, X, Send, Square, Copy, Check, MessageSquare, MapPin, Tag, Edit2, RotateCcw, Lock } from 'lucide-react';
+import { Menu, X, Send, Square, Copy, Check, MessageSquare, MapPin, Tag, Edit2, RotateCcw, Lock, Paperclip, Image, FileText } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Toaster, toast } from 'sonner';
@@ -72,6 +72,68 @@ export default function App() {
   const [showBanModal, setShowBanModal] = useState(false);
 
   const [userStatus, setUserStatus] = useState<any>(null); // VIP status, remaining msgs
+  interface LocalAttachment {
+    name: string;
+    size: number;
+    type: string;
+    content?: string;
+    base64?: string;
+    isImage: boolean;
+  }
+  const [attachedFile, setAttachedFile] = useState<LocalAttachment | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleUploadFile = (file: File) => {
+    const isImage = file.type.startsWith('image/');
+    if (isImage) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setAttachedFile({
+          name: file.name,
+          size: file.size,
+          type: file.type,
+          base64: reader.result as string,
+          isImage: true
+        });
+        toast.success(`Image "${file.name}" attached`);
+      };
+      reader.readAsDataURL(file);
+    } else {
+      // General file format. Safe limit: 1.5MB to stay within comfortable token boundaries
+      if (file.size > 1.5 * 1024 * 1024) {
+        toast.error('File size exceeds safe context limit (1.5 MB). Please select a smaller file.');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setAttachedFile({
+          name: file.name,
+          size: file.size,
+          type: file.type || 'text/plain',
+          content: reader.result as string,
+          isImage: false
+        });
+        toast.success(`File "${file.name}" attached successfully`);
+      };
+      reader.onerror = () => {
+        toast.error('Could not read file content.');
+      };
+      reader.readAsText(file);
+    }
+  };
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const items = e.clipboardData.items;
+    for (const item of items) {
+      if (item.kind === 'file') {
+        const file = item.getAsFile();
+        if (file) {
+          handleUploadFile(file);
+          e.preventDefault();
+        }
+      }
+    }
+  };
 
   const chatScrollRef = useRef<HTMLDivElement>(null);
   
@@ -315,7 +377,7 @@ export default function App() {
 
 
   const sendMessage = async (text: string, isResume = false, skipClear = false) => {
-    if (!text && !isResume) return;
+    if (!text && !attachedFile && !isResume) return;
     if (isGenerating) return;
 
     if (banInfo) {
@@ -331,14 +393,26 @@ export default function App() {
     const cState = useChatStore.getState();
     const currSess = cState.sessions[cState.currentSessionIndex];
 
+    const currentFile = attachedFile;
+
     if (!isResume) {
-      if (!skipClear) setInputText('');
+      if (!skipClear) {
+        setInputText('');
+        setAttachedFile(null);
+      }
       const userMsg: Message = {
         role: 'user',
         text,
         time: Date.now(),
         model: store.settings.selectedModel,
-        uniqueId: Math.random().toString()
+        uniqueId: Math.random().toString(),
+        image: (currentFile && currentFile.isImage) ? currentFile.base64 : undefined,
+        file: (currentFile && !currentFile.isImage) ? {
+          name: currentFile.name,
+          size: currentFile.size,
+          type: currentFile.type,
+          content: currentFile.content
+        } : undefined
       };
       
       const newMessages = [...(currSess?.messages || []), userMsg];
@@ -348,9 +422,39 @@ export default function App() {
         messages: newMessages,
         lastUpdated: Date.now()
       };
-      // auto title
-      if (currSess.title.startsWith('New Chat') && newMessages.length === 2) {
-        sessionUpdate.title = text.slice(0, 30) + (text.length > 30 ? '...' : '');
+      // auto title: update if the current title is a placeholder like "Neural Link X" or "New Chat"
+      const isDefaultTitle = currSess.title.startsWith('Neural Link') || currSess.title.startsWith('New Chat');
+      if (isDefaultTitle) {
+        // Step 1: Immediately use a clean, truncated fallback for instant UI response
+        const fallbackTitleText = text.trim() || (currentFile ? `Attached: ${currentFile.name}` : "File Payload");
+        sessionUpdate.title = fallbackTitleText.slice(0, 30) + (fallbackTitleText.length > 30 ? '...' : '');
+
+        // Step 2: Fetch an intelligent DeepSeek-style summary in the background
+        const currentIdx = cState.currentSessionIndex;
+        const currentModel = store.settings.selectedModel;
+        const currentApiKey = store.settings.apiKey;
+        const titleRefText = text.trim() || (currentFile ? `Attached file ${currentFile.name}` : "File Payload");
+        
+        generateSessionTitle(titleRefText, currentModel, currentApiKey)
+          .then((aiTitle) => {
+            if (aiTitle && aiTitle.length > 0) {
+              const refreshedState = useChatStore.getState();
+              const freshSess = refreshedState.sessions[currentIdx];
+              if (freshSess) {
+                refreshedState.updateSession(currentIdx, {
+                  ...freshSess,
+                  title: aiTitle,
+                  lastUpdated: Date.now()
+                });
+                // Sync the beautiful AI-generated title to the database/cloud storage
+                const appState = useAppStore.getState();
+                if (appState.user && !appState.user.id.startsWith('offline_')) {
+                  api.saveSessions(Number(appState.user.id), appState.user.token, refreshedState.sessions);
+                }
+              }
+            }
+          })
+          .catch((err) => console.error("Failed to generate dynamic title:", err));
       }
       
       cState.updateSession(cState.currentSessionIndex, sessionUpdate);
@@ -365,13 +469,44 @@ export default function App() {
     try {
       abortControllerRef.current = new AbortController();
       
-      const messagesForApi = currSess!.messages.map(m => ({
-        role: m.role,
-        content: m.text
-      }));
+      const messagesForApi = currSess!.messages.map(m => {
+        let textWithAttachedFile = m.text;
+        if (m.file && m.file.content) {
+          textWithAttachedFile = `[Attached File: ${m.file.name} (${(m.file.size / 1024).toFixed(1)} KB)]\n--- START OF ATTACHED FILE CONTENT ---\n${m.file.content}\n--- END OF ATTACHED FILE CONTENT ---\n\n${m.text}`;
+        }
+
+        if (m.image) {
+          return {
+            role: m.role,
+            content: [
+              { type: 'text', text: textWithAttachedFile || "" },
+              { type: 'image_url', image_url: { url: m.image } }
+            ]
+          };
+        }
+        return {
+          role: m.role,
+          content: textWithAttachedFile
+        };
+      });
       
       if (!isResume) {
-         messagesForApi.push({ role: 'user', content: text });
+         let userTextWithFile = text;
+         if (currentFile && !currentFile.isImage && currentFile.content) {
+           userTextWithFile = `[Attached File: ${currentFile.name} (${(currentFile.size / 1024).toFixed(1)} KB)]\n--- START OF ATTACHED FILE CONTENT ---\n${currentFile.content}\n--- END OF ATTACHED FILE CONTENT ---\n\n${text}`;
+         }
+
+         if (currentFile && currentFile.isImage && currentFile.base64) {
+           messagesForApi.push({
+             role: 'user',
+             content: [
+               { type: 'text', text: userTextWithFile || "" },
+               { type: 'image_url', image_url: { url: currentFile.base64 } }
+             ]
+           });
+         } else {
+           messagesForApi.push({ role: 'user', content: userTextWithFile });
+         }
       } else {
          // Include what the assistant has already generated so it knows where to continue
          messagesForApi.push({ role: 'assistant', content: partialText });
@@ -680,12 +815,63 @@ export default function App() {
               </span>
            </div>
 
-           <div className="flex items-end gap-3 bg-[#161b22]/40 border border-[#30363d] rounded-2xl p-2.5 focus-within:border-[#388bfd]/50 transition-all shadow-inner group">
+            {attachedFile && (
+              <div className="relative self-start mt-2 border border-[#d29922]/40 rounded-xl overflow-hidden bg-[#161b22] p-2 flex items-center gap-3 shrink-0 shadow-lg shadow-[#d29922]/5 max-w-sm animate-in fade-in slide-in-from-bottom-2 duration-300">
+                <div className="absolute inset-0 bg-gradient-to-t from-[#d29922]/5 to-transparent pointer-events-none" />
+                {attachedFile.isImage ? (
+                  <img 
+                    src={attachedFile.base64} 
+                    alt="Attachment preview" 
+                    className="w-12 h-12 object-cover rounded-lg border border-[#30363d]"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  <div className="w-12 h-12 rounded-lg bg-[#0d1117] border border-[#30363d] flex items-center justify-center text-[#8b949e]">
+                    <FileText className="w-6 h-6 text-[#388bfd]" />
+                  </div>
+                )}
+                <div className="flex-1 min-w-0 pr-6">
+                  <div className="text-xs font-bold text-[#e6edf3] truncate">{attachedFile.name}</div>
+                  <div className="text-[10px] text-[#8b949e]">{(attachedFile.size / 1024).toFixed(1)} KB • {attachedFile.name.split('.').pop()?.toUpperCase() || 'FILE'}</div>
+                </div>
+                <button 
+                  type="button"
+                  onClick={() => setAttachedFile(null)}
+                  className="absolute top-1.5 right-1.5 bg-[#161b22] border border-[#f85149] text-[#f85149] hover:bg-[#f85149] hover:text-white rounded-full p-0.5 shadow-md transition-all scale-90 cursor-pointer active:scale-75"
+                >
+                  <X className="w-2.5 h-2.5" />
+                </button>
+              </div>
+            )}
+
+            <div className="flex items-end gap-3 bg-[#161b22]/40 border border-[#30363d] rounded-2xl p-2.5 focus-within:border-[#388bfd]/50 transition-all shadow-inner group">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition-all duration-300 border border-[#30363d] bg-[#0d1117] text-[#8b949e] hover:text-[#e6edf3] hover:border-[#8b949e]/80 active:scale-95 disabled:opacity-20 flex items-center justify-center shadow-lg animate-pulse"
+                title="Attach code file, document, or image"
+                disabled={!!banInfo}
+              >
+                <Paperclip className="w-5 h-5" />
+              </button>
+              <input 
+                type="file" 
+                ref={fileInputRef} 
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) handleUploadFile(file);
+                  e.target.value = '';
+                }}
+                accept="*" 
+                className="hidden" 
+              />
+
               <textarea 
                 className="flex-1 bg-transparent text-[#e6edf3] rounded-xl px-2 py-3 max-h-48 focus:outline-none resize-none text-[14px] leading-relaxed placeholder:text-[#484f58]"
-                placeholder={banInfo ? "CRITICAL: ACCOUNT BANNED" : (userStatus?.message_limit > 0 && userStatus?.messages_sent >= userStatus?.message_limit) ? "LIMIT EXCEEDED: UPGRADE REQUIRED" : "Send command to WormGPT..."}
+                placeholder={banInfo ? "CRITICAL: ACCOUNT BANNED" : (userStatus?.message_limit > 0 && userStatus?.messages_sent >= userStatus?.message_limit) ? "LIMIT EXCEEDED: UPGRADE REQUIRED" : "Send command, code file or image to WormGPT..."}
                 value={inputText}
                 onChange={e => setInputText(e.target.value)}
+                onPaste={handlePaste}
                 disabled={!!banInfo || (!isGenerating && userStatus?.message_limit > 0 && userStatus?.messages_sent >= userStatus?.message_limit)}
                 rows={1}
                 onInput={(e: any) => {
@@ -701,7 +887,7 @@ export default function App() {
               />
               <button 
                 onClick={() => isGenerating ? stopGeneration() : sendMessage(inputText)}
-                disabled={!inputText.trim() && !isGenerating}
+                disabled={!inputText.trim() && !attachedFile && !isGenerating}
                 className={cn("w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition-all duration-300 shadow-xl", 
                   isGenerating 
                     ? "bg-[#161b22] border border-[#d29922] text-[#d29922] hover:bg-[#d29922]/10" 
@@ -738,6 +924,27 @@ export default function App() {
       {modelModal && <ModelModal close={() => setModelModal(false)} userStatus={userStatus} openSubscription={() => { setModelModal(false); setSubscriptionModal(true); }} />}
       {aboutModal && <AboutModal close={() => setAboutModal(false)} />}
       {showBanModal && banInfo && <BanModal ban={banInfo} close={() => setShowBanModal(false)} />}
+    </div>
+  );
+}
+
+function FileContentExpandable({ content, name }: { content: string, name: string }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className="mt-1.5 border border-white/15 rounded-lg overflow-hidden bg-black/30">
+      <button 
+        type="button"
+        onClick={() => setExpanded(!expanded)}
+        className="w-full flex items-center justify-between px-3 py-1.5 bg-white/5 text-[10px] font-bold uppercase tracking-widest text-white/70 hover:text-white transition-colors"
+      >
+        <span>{expanded ? '▲ Hide Code / Text' : '▼ View Code / Text'}</span>
+        <span className="text-[9px] font-mono text-white/50">{name.split('.').pop()?.toUpperCase()}</span>
+      </button>
+      {expanded && (
+        <pre className="p-3 text-[11px] font-mono overflow-auto max-h-52 bg-[#0d1117] text-[#c9d1d9] whitespace-pre-wrap select-text leading-normal border-t border-white/5 break-all max-w-full">
+          {content}
+        </pre>
+      )}
     </div>
   );
 }
@@ -792,6 +999,32 @@ function ChatMessage({ msg, onEdit, isGenerating }: { msg: Message, onEdit: (tex
               </div>
             ) : (
               <>
+                {msg.image && (
+                  <div className="mb-3 max-w-sm rounded-xl overflow-hidden border border-white/20 shadow-lg bg-black/20">
+                    <img 
+                      src={msg.image} 
+                      alt="Uplinked Payload" 
+                      className="max-h-60 w-full object-contain rounded-xl hover:scale-[1.01] transition-transform duration-200 cursor-pointer"
+                      referrerPolicy="no-referrer"
+                    />
+                  </div>
+                )}
+                {msg.file && (
+                  <div className="mb-3 max-w-[450px] rounded-xl overflow-hidden border border-white/15 bg-black/30 shadow-lg p-3 flex flex-col gap-2 relative self-start">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2.5 bg-white/10 rounded-xl text-white font-bold shrink-0">
+                        <FileText className="w-5 h-5 text-white" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="font-bold text-xs truncate text-white uppercase tracking-wider">{msg.file.name}</div>
+                        <div className="text-[10px] text-white/60">{(msg.file.size / 1024).toFixed(1)} KB • {msg.file.name.split('.').pop()?.toUpperCase() || 'FILE'}</div>
+                      </div>
+                    </div>
+                    {msg.file.content && (
+                      <FileContentExpandable content={msg.file.content} name={msg.file.name} />
+                    )}
+                  </div>
+                )}
                 <p className="text-[14px] whitespace-pre-wrap leading-relaxed font-medium">{msg.text}</p>
                 {!isGenerating && (
                   <div className="flex items-center gap-4 mt-3 pt-3 border-t border-white/10 opacity-70 transition-all duration-300">

@@ -98,3 +98,47 @@ export async function sendOpenRouterMessageStream(
   }
   return null;
 }
+
+export async function generateSessionTitle(
+  firstMessage: string,
+  model: string,
+  apiKey: string
+): Promise<string> {
+  try {
+    const response = await fetch(OPENROUTER_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${apiKey}`,
+        "HTTP-Referer": window.location.origin,
+        "X-Title": "WormGPT Web"
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          {
+            role: "system",
+            content: "You are a session title generator. Generate a very short, highly relevant title (strictly between 2 and 4 words, no quotes, no markdown/bolding, no trailing periods, no greeting words) summarizing the user's message. Just return the raw title. Do not explain."
+          },
+          {
+            role: "user",
+            content: firstMessage
+          }
+        ],
+        temperature: 0.7,
+        max_tokens: 12
+      })
+    });
+
+    if (!response.ok) return "";
+    const data = await response.json();
+    const title = data?.choices?.[0]?.message?.content?.trim();
+    if (title) {
+      // Clean up punctuation or quotes
+      return title.replace(/^["'`「『]|["'`」』]$/g, "").replace(/[.!?。！？]$/, "").trim();
+    }
+  } catch (e) {
+    console.error("Error generating session title:", e);
+  }
+  return "";
+}

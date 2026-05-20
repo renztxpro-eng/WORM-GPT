@@ -2,12 +2,22 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { useAppStore } from './store';
 
+export interface FileAttachment {
+  name: string;
+  size: number;
+  type: string;
+  content?: string;
+  isImage?: boolean;
+}
+
 export interface Message {
   role: 'user' | 'assistant' | 'system';
   text: string;
   time: number;
   model: string;
   uniqueId: string;
+  image?: string;
+  file?: FileAttachment;
 }
 
 export interface ChatSession {
